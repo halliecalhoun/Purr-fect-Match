@@ -39,16 +39,16 @@
           <div class="field">
             <label for="region">Area</label>
             <select id="region" name="region">
+              <option value="zip" selected>A US ZIP code</option>
               <option value="es">Zaragoza, Spain</option>
               <option value="kc">King County, Washington</option>
               <option value="mc">Montgomery County, Maryland</option>
               <option value="tw">Taiwan</option>
-              <option value="zip">A US ZIP code</option>
             </select>
           </div>
-          <div class="field" id="zip-field" hidden>
+          <div class="field" id="zip-field">
             <label for="zip">ZIP code</label>
-            <input id="zip" name="zip" inputmode="numeric" autocomplete="postal-code" maxlength="5" pattern="\d{5}" placeholder="98101">
+            <input id="zip" name="zip" inputmode="numeric" autocomplete="postal-code" maxlength="5" pattern="\d{5}" placeholder="90210" value="90210" required>
           </div>
           <div class="field">
             <label for="species">Type</label>
@@ -98,7 +98,7 @@
         <div class="form-actions">
           <button class="button" id="search-button" type="submit">Search</button>
         </div>
-        <p class="fine-print" id="coverage">Listings come from public shelter data. Zaragoza and Taiwan include photos. King County and Montgomery County link to the shelter page for photos. A US ZIP only returns pets when that open dataset covers it (98101 and 20850 do today).</p>
+        <p class="fine-print" id="coverage">A US ZIP searches adoptable pets within 50 miles through RescueGroups, including photos and the rescue's contact info. Zaragoza, Taiwan, King County, and Montgomery County still use open shelter data.</p>
       </form>
 
       <div class="wrap">
@@ -113,7 +113,7 @@
 
   <footer class="site-footer">
     <div class="wrap">
-      <p>Purr-fect Match. Pet listings from public shelter data via <a href="https://petnecto.com">Petnecto</a>. Maps &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.</p>
+      <p>Purr-fect Match. US pets from <a href="https://rescuegroups.org">RescueGroups</a>. Other areas from public shelter data via <a href="https://petnecto.com">Petnecto</a>. Maps &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.</p>
     </div>
   </footer>
 

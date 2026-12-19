@@ -81,4 +81,85 @@ var blank = api.normalize({ id: "x", photos: [] });
 assert.strictEqual(blank.name, "Unnamed pet");
 assert.strictEqual(blank.photo, "");
 
+var rescueQuery = api.buildRescueGroupsSearch({
+  region: "zip",
+  zip: " 90210 ",
+  species: "Dog",
+  sex: "Female",
+  age: "Adult",
+  size: "Large",
+  breed: "lab",
+  page: 2
+});
+assert.strictEqual(rescueQuery.page, 2);
+assert.strictEqual(rescueQuery.body.data.filterRadius.postalcode, "90210");
+assert.strictEqual(rescueQuery.body.data.filterRadius.miles, 50);
+var breedFilter = rescueQuery.body.data.filters.filter(function (filter) {
+  return filter.fieldName === "animals.breedPrimary";
+})[0];
+assert.strictEqual(breedFilter.operation, "contains");
+assert.strictEqual(breedFilter.criteria, "lab");
+assert.ok(rescueQuery.body.data.filters.some(function (filter) {
+  return filter.fieldName === "species.singular" && filter.criteria === "Dog";
+}));
+
+assert.throws(function () {
+  api.buildRescueGroupsSearch({ zip: "12" });
+}, function (err) {
+  return err.code === "ZIP";
+});
+assert.throws(function () {
+  api.buildRescueGroupsSearch({ zip: "90210", species: "Small pet" });
+}, function (err) {
+  return err.code === "SPECIES";
+});
+
+var rescuePet = api.normalizeRescueGroups({
+  id: "10211761",
+  attributes: {
+    name: "Little One",
+    breedPrimary: "Bombay",
+    sex: "Female",
+    ageGroup: "Senior",
+    sizeGroup: "Small",
+    coatLength: "Medium",
+    descriptionText: "Gentle\u00a0cat",
+    distance: 23.4,
+    createdDate: "2016-06-28T23:20:20Z",
+    pictureThumbnailUrl: "https://cdn.example/thumb.jpg"
+  },
+  relationships: {
+    pictures: { data: [{ type: "pictures", id: "1" }] },
+    orgs: { data: [{ type: "orgs", id: "9" }] },
+    locations: { data: [{ type: "locations", id: "4" }] },
+    species: { data: [{ type: "species", id: "3" }] }
+  }
+}, [
+  { type: "pictures", id: "1", attributes: { order: 1, large: { url: "https://cdn.example/large.jpg" }, small: { url: "https://cdn.example/small.jpg" } } },
+  { type: "orgs", id: "9", attributes: { name: "Kitty Katchers", email: "a@b.co", url: "https://example.com", street: "2550 Cherry Ave", city: "Signal Hill", state: "CA", postalcode: "90755", lat: 1, lon: 2 } },
+  { type: "locations", id: "4", attributes: { city: "Lakewood", state: "CA", postalcode: "90712", lat: 33.8, lon: -118.1 } },
+  { type: "species", id: "3", attributes: { singular: "Cat" } }
+]);
+assert.strictEqual(rescuePet.species, "Cat");
+assert.strictEqual(rescuePet.photo, "https://cdn.example/large.jpg");
+assert.strictEqual(rescuePet.summary, "Gentle cat");
+var curly = api.normalizeRescueGroups({
+  id: "1",
+  attributes: { name: "A", descriptionText: "Castle\u00e2\u0080\u0099s cat" },
+  relationships: {}
+}, []);
+assert.strictEqual(curly.summary, "Castle\u2019s cat");
+var entities = api.normalizeRescueGroups({
+  id: "2",
+  attributes: { name: "B", descriptionText: "Butch!&nbsp;He&#39;s ready&hellip;" },
+  relationships: {}
+}, []);
+assert.strictEqual(entities.summary, "Butch! He's ready...");
+assert.strictEqual(rescuePet.rescue.city, "Lakewood");
+assert.strictEqual(rescuePet.rescue.name, "Kitty Katchers");
+assert.strictEqual(rescuePet.listingUrl, "https://example.com/");
+assert.strictEqual(rescuePet.distanceMiles, 23);
+assert.strictEqual(rescuePet.rescue.lat, 33.8);
+assert.strictEqual(rescuePet.petnectoUrl, "");
+
 console.log("api tests passed");

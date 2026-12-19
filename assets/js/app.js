@@ -97,7 +97,8 @@
   }
 
   function metaLine(pet) {
-    return [pet.species, pet.sex, pet.ageText || pet.ageGroup, pet.size].filter(Boolean).join(" · ");
+    var miles = typeof pet.distanceMiles === "number" ? pet.distanceMiles + "\u00a0mi" : "";
+    return [pet.species, pet.sex, pet.ageText || pet.ageGroup, pet.size, miles].filter(Boolean).join(" · ");
   }
 
   function columnIsPadding(pixels, w, h, x) {
@@ -302,10 +303,19 @@
 
     if (!payload.total) {
       var region = document.querySelector("#region").value;
-      results.append(region === "zip" || region === "kc" || region === "mc" ? coverageEmpty() : el("div", { class: "empty" }, [
-        el("h2", {}, "No pets match"),
-        el("p", {}, "Try another breed, age, or area. Zaragoza and Taiwan have the largest sets of photos.")
-      ]));
+      if (region === "kc" || region === "mc") {
+        results.append(coverageEmpty());
+      } else if (region === "zip") {
+        results.append(el("div", { class: "empty" }, [
+          el("h2", {}, "No pets match"),
+          el("p", {}, "No adoptable pets matched within 50 miles. Try another ZIP, or clear a filter.")
+        ]));
+      } else {
+        results.append(el("div", { class: "empty" }, [
+          el("h2", {}, "No pets match"),
+          el("p", {}, "Try another breed, age, or area. Zaragoza and Taiwan have the largest sets of photos.")
+        ]));
+      }
       announce("No pets match this search.");
       return;
     }
@@ -356,8 +366,8 @@
     pending.then(function (payload) {
       renderResults(payload, append);
     }).catch(function (err) {
-      var message = err.code === "ZIP" ? err.message : (err.status === 429 ? "The listing service is busy. Wait a moment and search again." : err.message);
-      var title = err.code === "ZIP" ? "Check the ZIP code" : "Search didn't finish";
+      var message = err.code === "ZIP" || err.code === "SPECIES" ? err.message : (err.status === 429 ? "The listing service is busy. Wait a moment and search again." : err.message);
+      var title = err.code === "ZIP" ? "Check the ZIP code" : (err.code === "SPECIES" ? "Try another type" : "Search didn't finish");
       results.replaceChildren(el("div", { class: "empty", role: "alert" }, [
         el("h2", {}, title),
         el("p", {}, message)
