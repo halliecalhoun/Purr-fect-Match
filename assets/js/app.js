@@ -14,7 +14,8 @@
   var views = {
     search: document.querySelector("#view-search"),
     pet: document.querySelector("#view-pet"),
-    favorites: document.querySelector("#view-favorites")
+    favorites: document.querySelector("#view-favorites"),
+    about: document.querySelector("#view-about")
   };
 
   function el(tag, props, children) {
@@ -282,13 +283,53 @@
     return frame;
   }
 
+  function renderDescription(source) {
+    var parts = api.descriptionParts ? api.descriptionParts(source || "") : [];
+    if (!parts.length) return null;
+    var block = el("div", { class: "summary" });
+    parts.forEach(function (part) {
+      if (part.type === "link") {
+        block.append(el("a", { href: part.href, target: "_blank", rel: "noopener noreferrer" }, part.label));
+      } else if (part.text) {
+        block.append(document.createTextNode(part.text));
+      }
+    });
+    return block;
+  }
+
   function descriptionBlock(pet) {
-    if (pet.summary) return el("p", { class: "summary" }, pet.summary);
+    var rendered = renderDescription(pet.descriptionSource || pet.summary);
+    if (rendered) return rendered;
     var shelter = [pet.rescue && pet.rescue.name, pet.rescue && pet.rescue.city].filter(Boolean).join(", ");
     return el("div", {}, [
       el("p", {}, "The shelter has not added a description yet."),
       shelter ? el("p", {}, "Listed by " + shelter + ".") : null
     ]);
+  }
+
+  function applyLink(pet) {
+    if (pet.adoptionUrl) {
+      return el("a", { class: "button", href: pet.adoptionUrl, target: "_blank", rel: "noopener noreferrer" }, "Apply to adopt");
+    }
+    if (pet.listingUrl) {
+      return el("a", { class: "button", href: pet.listingUrl, target: "_blank", rel: "noopener noreferrer" }, "Contact shelter");
+    }
+    if (pet.rescue && pet.rescue.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(pet.rescue.email)) {
+      return el("a", { class: "button", href: "mailto:" + pet.rescue.email }, "Contact shelter");
+    }
+    return null;
+  }
+
+  function rescueLine(pet) {
+    var rescue = pet.rescue || {};
+    var where = [rescue.city, rescue.region].filter(Boolean).join(", ");
+    var text = [rescue.name, where].filter(Boolean).join(", ");
+    return text ? el("p", { class: "rescue-line" }, text) : null;
+  }
+
+  function urgentBadge(pet) {
+    if (!pet.urgentMention) return null;
+    return el("p", { class: "urgent" }, "Urgent · mentioned by shelter");
   }
 
   function renderCard(pet) {
@@ -299,9 +340,11 @@
       photo(pet),
       el("div", { class: "card-body" }, [
         el("h3", {}, pet.name),
+        urgentBadge(pet),
         postedLine(pet),
         el("p", { class: "meta" }, metaLine(pet)),
         pet.summary ? el("p", { class: "summary" }, pet.summary) : null,
+        pet.stale ? el("p", { class: "meta" }, "Last updated over 18 months ago") : null,
         el("div", { class: "card-actions" }, [quick, profile, favoriteButton(pet)])
       ])
     ]);
@@ -462,7 +505,12 @@
     button.disabled = true;
     results.setAttribute("aria-busy", "true");
     if (!append) {
-      results.replaceChildren(el("p", { class: "status-block" }, "Searching shelter listings…"));
+      results.replaceChildren(el("div", { class: "skeletons", "aria-hidden": "true" }, [
+        el("div", { class: "skeleton" }),
+        el("div", { class: "skeleton" }),
+        el("div", { class: "skeleton" }),
+        el("div", { class: "skeleton" })
+      ]));
     }
 
     var pending;
@@ -522,17 +570,24 @@
       website ? el("p", {}, website) : null,
       listing ? el("p", {}, listing) : null,
       record ? el("p", {}, record) : null,
-      el("p", { class: "meta" }, "Confirm the details with the shelter before you visit.")
+      el("p", { class: "meta" }, "Listed " + (pet.listed ? formatDate(pet.listed) : "date not provided") + ". Last updated " + (pet.updated ? formatDate(pet.updated) : "date not provided") + ". Confirm availability with the rescue before you visit.")
     ]);
     if (map) {
       card.append(
+        el("p", { class: "meta" }, map.approximate
+          ? "Map pin is an approximate area from the shelter's city or ZIP, not a confirmed street address."
+          : "Map pin is the shelter address."),
         el("iframe", {
           class: "map-frame",
           title: "Map showing " + (rescue.name || "the shelter"),
           referrerpolicy: "no-referrer-when-downgrade",
           src: map.embed
         }),
-        el("p", {}, el("a", { href: map.link, target: "_blank", rel: "noopener noreferrer" }, "Open this map in OpenStreetMap"))
+        el("p", {}, [
+          el("a", { href: map.directions, target: "_blank", rel: "noopener noreferrer" }, "Directions"),
+          " · ",
+          el("a", { href: map.link, target: "_blank", rel: "noopener noreferrer" }, "Open this map")
+        ])
       );
     } else if (lines.length) {
       card.append(el("p", { class: "meta" }, "This listing does not include map coordinates."));
@@ -549,21 +604,37 @@
     return el("p", { class: "posted" }, text);
   }
 
+  function clampedDescription(pet) {
+    var block = descriptionBlock(pet);
+    if (!pet.summary || pet.summary.length < 320) return block;
+    block.classList.add("is-clamped");
+    var toggle = el("button", { type: "button", class: "text-button", "aria-expanded": "false" }, "Read more");
+    toggle.addEventListener("click", function () {
+      var open = block.classList.toggle("is-open");
+      toggle.textContent = open ? "Show less" : "Read more";
+      toggle.setAttribute("aria-expanded", String(open));
+    });
+    return el("div", { class: "summary-wrap" }, [block, toggle]);
+  }
+
   function renderPet(pet) {
     var heading = el("h1", { tabindex: "-1" }, pet.name);
-    views.pet.replaceChildren(el("div", {}, [
+    views.pet.replaceChildren(el("div", { class: "profile-page" }, [
       el("a", { class: "back", href: "#/" }, "Back to search"),
       el("div", { class: "profile" }, [
         el("div", { class: "profile-photo" }, gallery(pet)),
         el("div", { class: "profile-copy" }, [
           heading,
+          rescueLine(pet),
           postedDetail(pet),
           el("p", { class: "meta" }, metaLine(pet)),
           facts(pet),
-          pet.summary ? el("p", { class: "summary" }, pet.summary) : descriptionBlock(pet),
-          !pet.photo ? el("p", { class: "meta" }, "Photos for this listing stay on the shelter site.") : null,
-          el("div", { class: "profile-actions" }, [favoriteButton(pet), shareButton(pet)])
+          el("div", { class: "profile-actions" }, [applyLink(pet), favoriteButton(pet), shareButton(pet)])
         ])
+      ]),
+      el("section", { class: "profile-copy description-card" }, [
+        el("h2", {}, "About " + pet.name),
+        clampedDescription(pet)
       ]),
       contactBlock(pet)
     ]));
@@ -576,7 +647,11 @@
     updateNav("pet");
     views.pet.replaceChildren(el("p", { class: "status-block" }, "Loading pet profile…"));
     document.title = "Pet profile · Purr-fect Match";
+    var cached = petsById.get(String(id));
     api.getPet(id).then(function (pet) {
+      if (cached && cached.distanceMiles != null && pet.distanceMiles == null) {
+        pet.distanceMiles = cached.distanceMiles;
+      }
       remember(pet);
       renderPet(pet);
       updateNav("pet");
@@ -628,6 +703,7 @@
     var hash = window.location.hash || "#/";
     if (hash.indexOf("#/pet/") === 0) return "pet";
     if (hash === "#/favorites") return "favorites";
+    if (hash === "#/about") return "about";
     return "search";
   }
 
@@ -642,6 +718,18 @@
       firstRoute = false;
       showView("favorites");
       renderFavorites();
+      return;
+    }
+    if (hash === "#/about") {
+      firstRoute = false;
+      showView("about");
+      document.title = "About · Purr-fect Match";
+      updateNav("about");
+      var aboutHeading = document.querySelector("#view-about h1");
+      if (aboutHeading) {
+        aboutHeading.tabIndex = -1;
+        aboutHeading.focus();
+      }
       return;
     }
     showView("search");
@@ -717,6 +805,48 @@
   window.addEventListener("online", function () { setOfflineBanner(true); });
   window.addEventListener("offline", function () { setOfflineBanner(false); });
   setOfflineBanner(navigator.onLine !== false);
+
+  var filtersSheet = document.querySelector("#filters-sheet");
+  document.querySelector("#filters-open").addEventListener("click", function () {
+    if (typeof filtersSheet.showModal === "function") filtersSheet.showModal();
+  });
+  document.querySelector("#filters-close").addEventListener("click", function () {
+    filtersSheet.close();
+  });
+  filtersSheet.addEventListener("click", function (event) {
+    if (event.target === filtersSheet) filtersSheet.close();
+  });
+  form.addEventListener("submit", function () {
+    if (filtersSheet.open) filtersSheet.close();
+    var place = document.querySelector("#place").value.trim();
+    var miles = document.querySelector("#miles").value;
+    document.querySelector("#search-summary").textContent = (place || "Anywhere") + " · " + miles + " miles";
+  });
+
+  var pullStart = 0;
+  results.addEventListener("touchstart", function (event) {
+    if (window.scrollY < 8 && event.touches && event.touches[0]) pullStart = event.touches[0].clientY;
+  }, { passive: true });
+  results.addEventListener("touchend", function (event) {
+    if (!event.changedTouches || !event.changedTouches[0]) return;
+    if (window.scrollY < 8 && event.changedTouches[0].clientY - pullStart > 80) runSearch(1, false);
+  });
+
+  if (typeof IntersectionObserver === "function") {
+    var loaderWatch = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        var more = results.querySelector(".pager button");
+        if (more && !more.disabled) more.click();
+      });
+    }, { rootMargin: "200px" });
+    var resultsWatch = new MutationObserver(function () {
+      var more = results.querySelector(".pager button");
+      loaderWatch.disconnect();
+      if (more) loaderWatch.observe(more);
+    });
+    resultsWatch.observe(results, { childList: true, subtree: true });
+  }
 
   form.addEventListener("submit", function (event) {
     event.preventDefault();

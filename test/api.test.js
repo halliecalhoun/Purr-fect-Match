@@ -124,6 +124,15 @@ assert.strictEqual(api.postedAgo("2026-12-19T11:00:00Z", "2026-12-19T12:00:00Z")
 assert.strictEqual(api.displayName("A277062", "Dog"), "Adoptable dog (A277062)");
 assert.strictEqual(api.displayName("Sweet Pea", "Dog"), "Sweet Pea");
 assert.strictEqual(api.htmlToText("DOB: July 2017<br>Weight: 50 pounds"), "DOB: July 2017\nWeight: 50 pounds");
+assert.strictEqual(api.htmlToText("Meet Orion! DOB: October 2022Weight: 18 lbsHistory: Rescued.").indexOf("\nWeight:") > 0, true);
+assert.strictEqual(api.descriptionParts("fee $450\nhttps://petstablished.com/adoptions/form?id=1")[1].label, "Adoption application");
+assert.strictEqual(api.formatAge("2023-10-17T00:00:00Z", true, "2026-12-19T00:00:00Z"), "3 yrs 2 mo");
+assert.strictEqual(api.formatAge("2023-10-17T00:00:00Z", false, "2026-12-19T00:00:00Z"), "about 3 yrs");
+assert.strictEqual(api.descriptionParts("email info@x.com and tlck9rescue.org today")[1].href, "https://tlck9rescue.org");
+assert.strictEqual(api.mentionedByShelter("at risk of euthanasia"), true);
+assert.strictEqual(api.mentionedByShelter("sweet and playful"), false);
+assert.strictEqual(api.isStaleListing("2020-01-01T00:00:00Z", "2026-12-19T00:00:00Z"), true);
+assert.strictEqual(api.formatAge("", false, "2026-12-19T00:00:00Z"), "");
 assert.throws(function () {
   api.buildRescueGroupsSearch({ zip: "90210", species: "Small pet" });
 }, function (err) {

@@ -27,6 +27,7 @@
       <a href="#/favorites" id="fav-link" data-route="favorites" aria-label="Favorites, 0 saved">
         Favorites <span id="fav-count" class="count" hidden></span>
       </a>
+      <a href="#/about" data-route="about">About</a>
     </nav>
   </header>
 
@@ -39,8 +40,16 @@
           <p>Search live shelter listings, save the ones you want to revisit, and contact the rescue directly.</p>
         </div>
       </div>
-
+      <div class="search-sticky wrap">
+        <p id="search-summary">San Diego, CA · 25 miles</p>
+        <button class="button" id="filters-open" type="button">Filters</button>
+      </div>
+      <dialog id="filters-sheet" class="sheet" aria-labelledby="filters-title">
       <form id="search-form" class="panel wrap" aria-describedby="coverage">
+        <div class="sheet-head">
+          <h2 id="filters-title">Filters</h2>
+          <button class="text-button" id="filters-close" type="button">Done</button>
+        </div>
         <div class="fields">
           <div class="field">
             <label for="region">Area</label>
@@ -81,8 +90,6 @@
               <option value="Rabbit">Rabbit</option>
               <option value="Bird">Bird</option>
               <option value="Horse">Horse</option>
-              <option value="Small pet">Small pet</option>
-              <option value="Barnyard">Barnyard</option>
             </select>
           </div>
           <div class="field">
@@ -123,6 +130,7 @@
         </div>
         <p class="fine-print" id="coverage">US searches use RescueGroups and list pets closest to a city or ZIP, within the radius you pick. Zaragoza, Taiwan, King County, and Montgomery County still use open shelter data.</p>
       </form>
+      </dialog>
 
       <div class="wrap">
         <p id="status" class="sr-only" aria-live="polite"></p>
@@ -132,6 +140,16 @@
 
     <section id="view-pet" class="wrap view" hidden></section>
     <section id="view-favorites" class="wrap view" hidden></section>
+    <section id="view-about" class="wrap view" hidden>
+      <h1>About</h1>
+      <p>Purr-fect Match helps you find a pet to foster or adopt and contact the rescue that has them.</p>
+      <h2>Search</h2>
+      <p>A US city or ZIP uses RescueGroups and sorts by distance or by newest listing. Other areas use public shelter data. Favorites stay on this device.</p>
+      <h2>Location</h2>
+      <p>Use my location is optional. It is used only to fill a ZIP code and is not stored.</p>
+      <p><a href="privacy.html">Privacy policy</a></p>
+      <p class="meta">Version 1.0 (build 1)</p>
+    </section>
   </main>
 
   <footer class="site-footer">
@@ -143,6 +161,7 @@
   <nav class="tabbar" aria-label="Sections">
     <a href="#/" data-route="search">Search</a>
     <a href="#/favorites" id="fav-tab" data-route="favorites">Favorites</a>
+    <a href="#/about" data-route="about">About</a>
   </nav>
   <dialog id="pet-dialog" aria-labelledby="dialog-title"></dialog>
   <noscript>
