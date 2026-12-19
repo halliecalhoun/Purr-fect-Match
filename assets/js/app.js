@@ -189,14 +189,24 @@
     return el("a", { href: safe, target: "_blank", rel: "noopener noreferrer" }, label);
   }
 
+  function yesNo(value) {
+    if (value === true) return "Yes";
+    if (value === false) return "No";
+    return "";
+  }
+
   function facts(pet) {
+    var good = pet.goodWith || {};
     var rows = [
-      ["Breed", pet.breeds.join(", ")],
+      ["Breed", (pet.breeds || []).join(", ")],
       ["Sex", pet.sex],
       ["Age", pet.ageText || pet.ageGroup],
       ["Size", pet.size],
       ["Color", pet.color],
       ["Coat", pet.coat],
+      ["Good with kids", yesNo(good.kids)],
+      ["Good with dogs", yesNo(good.dogs)],
+      ["Good with cats", yesNo(good.cats)],
       ["Adoption fee", pet.fee]
     ].filter(function (row) { return row[1]; });
     if (!rows.length) return null;
@@ -219,6 +229,68 @@
     return compact ? "tel:" + compact : "";
   }
 
+  function postedLine(pet) {
+    if (!pet.listed || !api.postedAgo) return null;
+    return el("p", { class: "posted" }, api.postedAgo(pet.listed));
+  }
+
+  function gallery(pet, className) {
+    var urls = (pet.photos && pet.photos.length) ? pet.photos.slice() : (pet.photo ? [pet.photo] : []);
+    if (!urls.length) return photo(pet, className || "dialog-photo");
+    var index = 0;
+    var frame = el("div", { class: "gallery", tabindex: "0", "aria-label": "Photos of " + pet.name });
+    var image = el("img", {
+      class: className || "dialog-photo",
+      src: urls[0],
+      alt: pet.name + (pet.species ? ", " + pet.species : "")
+    });
+    image.addEventListener("error", function () {
+      if (image.getAttribute("data-fallback")) return;
+      image.setAttribute("data-fallback", "1");
+      image.src = "assets/img/no-photo.svg";
+      image.alt = "No photo available for " + pet.name;
+    });
+    frame.append(image);
+    if (urls.length === 1) return frame;
+    var count = el("p", { class: "gallery-count" }, "1 of " + urls.length);
+    function show(next) {
+      index = (next + urls.length) % urls.length;
+      image.removeAttribute("data-fallback");
+      image.src = urls[index];
+      image.alt = pet.name + ", photo " + (index + 1) + " of " + urls.length;
+      count.textContent = (index + 1) + " of " + urls.length;
+    }
+    var previous = el("button", { type: "button", class: "gallery-nav prev", "aria-label": "Previous photo" }, "‹");
+    var nextButton = el("button", { type: "button", class: "gallery-nav next", "aria-label": "Next photo" }, "›");
+    previous.addEventListener("click", function () { show(index - 1); });
+    nextButton.addEventListener("click", function () { show(index + 1); });
+    var startX = 0;
+    frame.addEventListener("touchstart", function (event) {
+      if (event.changedTouches && event.changedTouches[0]) startX = event.changedTouches[0].clientX;
+    }, { passive: true });
+    frame.addEventListener("touchend", function (event) {
+      if (!event.changedTouches || !event.changedTouches[0]) return;
+      var delta = event.changedTouches[0].clientX - startX;
+      if (delta > 40) show(index - 1);
+      if (delta < -40) show(index + 1);
+    });
+    frame.addEventListener("keydown", function (event) {
+      if (event.key === "ArrowLeft") show(index - 1);
+      if (event.key === "ArrowRight") show(index + 1);
+    });
+    frame.append(previous, nextButton, count);
+    return frame;
+  }
+
+  function descriptionBlock(pet) {
+    if (pet.summary) return el("p", { class: "summary" }, pet.summary);
+    var shelter = [pet.rescue && pet.rescue.name, pet.rescue && pet.rescue.city].filter(Boolean).join(", ");
+    return el("div", {}, [
+      el("p", {}, "The shelter has not added a description yet."),
+      shelter ? el("p", {}, "Listed by " + shelter + ".") : null
+    ]);
+  }
+
   function renderCard(pet) {
     var quick = el("button", { type: "button", class: "text-button" }, "Quick look");
     quick.addEventListener("click", function () { openDialog(pet); });
@@ -227,6 +299,7 @@
       photo(pet),
       el("div", { class: "card-body" }, [
         el("h3", {}, pet.name),
+        postedLine(pet),
         el("p", { class: "meta" }, metaLine(pet)),
         pet.summary ? el("p", { class: "summary" }, pet.summary) : null,
         el("div", { class: "card-actions" }, [quick, profile, favoriteButton(pet)])
@@ -241,12 +314,13 @@
     profile.addEventListener("click", function () { dialog.close(); });
     var shelter = externalLink(pet.listingUrl, "Shelter listing");
     dialog.replaceChildren(el("div", { class: "dialog-body" }, [
-      photo(pet, "dialog-photo"),
+      gallery(pet, "dialog-photo"),
       el("div", { class: "dialog-toolbar" }, [el("h2", { id: "dialog-title" }, pet.name), close]),
       el("div", { class: "dialog-copy" }, [
+        postedLine(pet),
         el("p", { class: "meta" }, metaLine(pet)),
         facts(pet),
-        pet.summary ? el("p", {}, pet.summary) : el("p", {}, "The shelter has not added a description yet."),
+        descriptionBlock(pet),
         el("div", { class: "dialog-actions" }, [profile, shelter, favoriteButton(pet)])
       ])
     ]));
@@ -286,6 +360,7 @@
       region: data.get("region"),
       place: data.get("place"),
       miles: data.get("miles"),
+      sort: data.get("sort"),
       zip: data.get("place"),
       species: data.get("species"),
       breed: data.get("breed"),
@@ -299,6 +374,8 @@
     var isZip = document.querySelector("#region").value === "zip";
     document.querySelector("#zip-field").hidden = !isZip;
     document.querySelector("#place").required = isZip;
+    var sortField = document.querySelector("#sort-field");
+    if (sortField) sortField.hidden = !isZip;
   }
 
   function coverageEmpty() {
@@ -445,7 +522,7 @@
       website ? el("p", {}, website) : null,
       listing ? el("p", {}, listing) : null,
       record ? el("p", {}, record) : null,
-      pet.listed ? el("p", { class: "meta" }, "Listed " + formatDate(pet.listed) + ". Confirm the details with the shelter before you visit.") : el("p", { class: "meta" }, "Confirm the details with the shelter before you visit.")
+      el("p", { class: "meta" }, "Confirm the details with the shelter before you visit.")
     ]);
     if (map) {
       card.append(
@@ -463,17 +540,27 @@
     return card;
   }
 
+  function postedDetail(pet) {
+    if (!pet.listed) return null;
+    var text = "Posted " + formatDate(pet.listed);
+    if (pet.updated && String(pet.updated).slice(0, 10) !== String(pet.listed).slice(0, 10)) {
+      text += ". Updated " + formatDate(pet.updated);
+    }
+    return el("p", { class: "posted" }, text);
+  }
+
   function renderPet(pet) {
     var heading = el("h1", { tabindex: "-1" }, pet.name);
     views.pet.replaceChildren(el("div", {}, [
       el("a", { class: "back", href: "#/" }, "Back to search"),
       el("div", { class: "profile" }, [
-        el("div", { class: "profile-photo" }, photo(pet)),
+        el("div", { class: "profile-photo" }, gallery(pet)),
         el("div", { class: "profile-copy" }, [
           heading,
+          postedDetail(pet),
           el("p", { class: "meta" }, metaLine(pet)),
           facts(pet),
-          pet.summary ? el("p", {}, pet.summary) : el("p", {}, "The shelter has not added a description yet."),
+          pet.summary ? el("p", { class: "summary" }, pet.summary) : descriptionBlock(pet),
           !pet.photo ? el("p", { class: "meta" }, "Photos for this listing stay on the shelter site.") : null,
           el("div", { class: "profile-actions" }, [favoriteButton(pet), shareButton(pet)])
         ])

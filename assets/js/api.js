@@ -201,8 +201,30 @@
     return text;
   }
 
+  function displayName(name, species) {
+    var raw = String(name || "").trim();
+    var kind = species ? species.toLowerCase() : "pet";
+    if (!raw || /^[A-Za-z]{0,3}\d{4,}$/.test(raw)) {
+      return raw ? "Adoptable " + kind + " (" + raw + ")" : "Adoptable " + kind;
+    }
+    return raw;
+  }
+
+  function htmlToText(value) {
+    var text = String(value || "");
+    text = text.replace(/<\s*br\s*\/?>/gi, "\n");
+    text = text.replace(/<\/\s*(p|div|li|h[1-6]|tr)\s*>/gi, "\n");
+    text = text.replace(/<[^>]+>/g, "");
+    text = decodeEntities(repairUtf8(text));
+    text = text.replace(/\u00a0/g, " ");
+    text = text.replace(/[ \t]+\n/g, "\n");
+    text = text.replace(/[ \t]{2,}/g, " ");
+    text = text.replace(/\n{3,}/g, "\n\n");
+    return text.trim();
+  }
+
   function plainText(value) {
-    return decodeEntities(repairUtf8(String(value || ""))).replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
+    return htmlToText(value);
   }
 
   var RADIUS_OPTIONS = [10, 25, 50, 100];
@@ -259,6 +281,7 @@
     return {
       page: input.page || 1,
       limit: input.limit || 24,
+      sort: input.sort === "newest" ? "-animals.createdDate" : "animals.distance",
       body: { data: data }
     };
   }
@@ -294,6 +317,11 @@
       photo = (picture.large && picture.large.url) || (picture.original && picture.original.url) || (picture.small && picture.small.url) || "";
     }
     if (!photo) photo = attrs.pictureThumbnailUrl || "";
+    var photos = pictures.map(function (item) {
+      var shot = item.attributes || {};
+      return (shot.large && shot.large.url) || (shot.original && shot.original.url) || (shot.small && shot.small.url) || "";
+    }).filter(Boolean);
+    if (!photos.length && photo) photos = [photo];
 
     var org = (related(animal, index, "orgs")[0] || {}).attributes || {};
     var location = (related(animal, index, "locations")[0] || {}).attributes || {};
@@ -302,21 +330,28 @@
 
     return {
       id: String(animal.id),
-      name: attrs.name || "Unnamed pet",
+      name: displayName(attrs.name, species.singular || ""),
       species: species.singular || "",
       breeds: attrs.breedPrimary ? [attrs.breedPrimary] : [],
       sex: attrs.sex || "",
       ageGroup: attrs.ageGroup || "",
       ageText: "",
       size: attrs.sizeGroup || "",
-      color: "",
+      color: attrs.colorDetails || "",
       coat: attrs.coatLength || "",
-      summary: plainText(attrs.descriptionText),
+      summary: htmlToText(attrs.descriptionHtml || attrs.descriptionText),
+      goodWith: {
+        kids: typeof attrs.isKidsOk === "boolean" ? attrs.isKidsOk : null,
+        dogs: typeof attrs.isDogsOk === "boolean" ? attrs.isDogsOk : null,
+        cats: typeof attrs.isCatsOk === "boolean" ? attrs.isCatsOk : null
+      },
       fee: "",
       photo: photo,
+      photos: photos,
       listingUrl: httpUrl(org.url),
       petnectoUrl: "",
       listed: attrs.createdDate || "",
+      updated: attrs.updatedDate || "",
       distanceMiles: typeof attrs.distance === "number" ? Math.round(attrs.distance) : null,
       rescue: {
         name: org.name || "",
@@ -332,6 +367,24 @@
         lon: numberOrNull(place.lon)
       }
     };
+  }
+
+  function postedAgo(iso, now) {
+    var then = new Date(iso);
+    var current = now ? new Date(now) : new Date();
+    if (Number.isNaN(then.getTime()) || Number.isNaN(current.getTime())) return "";
+    var seconds = Math.round((current.getTime() - then.getTime()) / 1000);
+    if (seconds < 45) return "Posted just now";
+    var minutes = Math.round(seconds / 60);
+    if (minutes < 60) return "Posted " + minutes + " minute" + (minutes === 1 ? "" : "s") + " ago";
+    var hours = Math.round(seconds / 3600);
+    if (hours < 24) return "Posted " + hours + " hour" + (hours === 1 ? "" : "s") + " ago";
+    var days = Math.round(seconds / 86400);
+    if (days < 30) return "Posted " + days + " day" + (days === 1 ? "" : "s") + " ago";
+    var months = Math.round(days / 30);
+    if (months < 12) return "Posted " + months + " month" + (months === 1 ? "" : "s") + " ago";
+    var years = Math.round(days / 365);
+    return "Posted " + years + " year" + (years === 1 ? "" : "s") + " ago";
   }
 
   function geocodePlace(place) {
@@ -367,7 +420,7 @@
     return located.then(function (coords) {
     var query = buildRescueGroupsSearch(input, coords);
     var url = RESCUEGROUPS_API + "/animals/search/available?limit=" + query.limit +
-      "&page=" + query.page + "&sort=animals.distance&include=pictures,orgs,locations,species";
+      "&page=" + query.page + "&sort=" + encodeURIComponent(query.sort) + "&include=pictures,orgs,locations,species";
     return request(url, {
       method: "POST",
       headers: {
@@ -522,7 +575,10 @@
     REGIONS: REGIONS,
     buildSearchParams: buildSearchParams,
     buildRescueGroupsSearch: buildRescueGroupsSearch,
+    displayName: displayName,
+    htmlToText: htmlToText,
     geocodePlace: geocodePlace,
+    postedAgo: postedAgo,
     radiusMiles: radiusMiles,
     normalize: normalize,
     normalizeRescueGroups: normalizeRescueGroups,

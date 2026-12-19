@@ -117,6 +117,13 @@ assert.strictEqual(sanDiego.body.data.filterRadius.lat, 32.7157);
 assert.strictEqual(sanDiego.body.data.filterRadius.lon, -117.1611);
 assert.strictEqual(sanDiego.body.data.filterRadius.postalcode, undefined);
 assert.strictEqual(api.radiusMiles({ miles: "75" }), 25);
+assert.strictEqual(api.buildRescueGroupsSearch({ zip: "92109", sort: "newest" }).sort, "-animals.createdDate");
+assert.strictEqual(api.buildRescueGroupsSearch({ zip: "92109" }).sort, "animals.distance");
+assert.strictEqual(api.postedAgo("2026-12-16T12:00:00Z", "2026-12-19T12:00:00Z"), "Posted 3 days ago");
+assert.strictEqual(api.postedAgo("2026-12-19T11:00:00Z", "2026-12-19T12:00:00Z"), "Posted 1 hour ago");
+assert.strictEqual(api.displayName("A277062", "Dog"), "Adoptable dog (A277062)");
+assert.strictEqual(api.displayName("Sweet Pea", "Dog"), "Sweet Pea");
+assert.strictEqual(api.htmlToText("DOB: July 2017<br>Weight: 50 pounds"), "DOB: July 2017\nWeight: 50 pounds");
 assert.throws(function () {
   api.buildRescueGroupsSearch({ zip: "90210", species: "Small pet" });
 }, function (err) {
