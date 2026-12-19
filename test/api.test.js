@@ -93,7 +93,7 @@ var rescueQuery = api.buildRescueGroupsSearch({
 });
 assert.strictEqual(rescueQuery.page, 2);
 assert.strictEqual(rescueQuery.body.data.filterRadius.postalcode, "90210");
-assert.strictEqual(rescueQuery.body.data.filterRadius.miles, 50);
+assert.strictEqual(rescueQuery.body.data.filterRadius.miles, 25);
 var breedFilter = rescueQuery.body.data.filters.filter(function (filter) {
   return filter.fieldName === "animals.breedPrimary";
 })[0];
@@ -106,8 +106,17 @@ assert.ok(rescueQuery.body.data.filters.some(function (filter) {
 assert.throws(function () {
   api.buildRescueGroupsSearch({ zip: "12" });
 }, function (err) {
-  return err.code === "ZIP";
+  return err.code === "PLACE";
 });
+var sanDiego = api.buildRescueGroupsSearch({
+  place: "San Diego, CA",
+  miles: 10
+}, { lat: 32.7157, lon: -117.1611 });
+assert.strictEqual(sanDiego.body.data.filterRadius.miles, 10);
+assert.strictEqual(sanDiego.body.data.filterRadius.lat, 32.7157);
+assert.strictEqual(sanDiego.body.data.filterRadius.lon, -117.1611);
+assert.strictEqual(sanDiego.body.data.filterRadius.postalcode, undefined);
+assert.strictEqual(api.radiusMiles({ miles: "75" }), 25);
 assert.throws(function () {
   api.buildRescueGroupsSearch({ zip: "90210", species: "Small pet" });
 }, function (err) {

@@ -205,17 +205,24 @@
     return decodeEntities(repairUtf8(String(value || ""))).replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
   }
 
-  function zipCode(input) {
-    var zip = String((input && input.zip) || "").trim();
-    if (!/^\d{5}$/.test(zip)) {
-      var error = new Error("Enter a 5-digit US ZIP code.");
-      error.code = "ZIP";
+  var RADIUS_OPTIONS = [10, 25, 50, 100];
+
+  function placeQuery(input) {
+    var place = String((input && (input.place || input.zip)) || "").trim();
+    if (!place) {
+      var error = new Error("Enter a city and state, or a 5-digit ZIP code.");
+      error.code = "PLACE";
       throw error;
     }
-    return zip;
+    return place.slice(0, 80);
   }
 
-  function buildRescueGroupsSearch(input) {
+  function radiusMiles(input) {
+    var miles = Number(input && input.miles);
+    return RADIUS_OPTIONS.indexOf(miles) === -1 ? 25 : miles;
+  }
+
+  function buildRescueGroupsSearch(input, coords) {
     var species = input.species || "";
     if (species && !RESCUEGROUPS_SPECIES[species]) {
       var error = new Error("That type is not a RescueGroups species. Try Dog, Cat, Rabbit, Bird, or Horse.");
@@ -235,7 +242,19 @@
       filters.push({ fieldName: "animals.breedPrimary", operation: "contains", criteria: breed.slice(0, 80) });
     }
 
-    var data = { filterRadius: { miles: 50, postalcode: zipCode(input) } };
+    var place = placeQuery(input);
+    var radius = { miles: radiusMiles(input) };
+    if (/^\d{5}$/.test(place)) {
+      radius.postalcode = place;
+    } else if (coords && Number.isFinite(coords.lat) && Number.isFinite(coords.lon)) {
+      radius.lat = coords.lat;
+      radius.lon = coords.lon;
+    } else {
+      var missing = new Error("Enter a city and state, or a 5-digit ZIP code.");
+      missing.code = "PLACE";
+      throw missing;
+    }
+    var data = { filterRadius: radius };
     if (filters.length) data.filters = filters;
     return {
       page: input.page || 1,
@@ -315,8 +334,38 @@
     };
   }
 
+  function geocodePlace(place) {
+    var url = "https://photon.komoot.io/api/?limit=5&lang=en&q=" + encodeURIComponent(place);
+    return request(url, { headers: { Accept: "application/json" } }).then(function (data) {
+      var features = data.features || [];
+      var feature = null;
+      for (var i = 0; i < features.length; i++) {
+        var code = ((features[i].properties || {}).countrycode || "").toUpperCase();
+        if (!code || code === "US") {
+          feature = features[i];
+          break;
+        }
+      }
+      var coordinates = feature && feature.geometry && feature.geometry.coordinates;
+      if (!feature || !coordinates || coordinates.length < 2) {
+        var error = new Error("Couldn't find that place in the US. Try a city and state, or a ZIP code.");
+        error.code = "PLACE";
+        throw error;
+      }
+      var props = feature.properties || {};
+      return {
+        lat: coordinates[1],
+        lon: coordinates[0],
+        label: [props.name, props.state].filter(Boolean).join(", ")
+      };
+    });
+  }
+
   function searchRescueGroups(input) {
-    var query = buildRescueGroupsSearch(input);
+    var place = placeQuery(input);
+    var located = /^\d{5}$/.test(place) ? Promise.resolve(null) : geocodePlace(place);
+    return located.then(function (coords) {
+    var query = buildRescueGroupsSearch(input, coords);
     var url = RESCUEGROUPS_API + "/animals/search/available?limit=" + query.limit +
       "&page=" + query.page + "&sort=animals.distance&include=pictures,orgs,locations,species";
     return request(url, {
@@ -337,6 +386,7 @@
         page: meta.pageReturned || query.page,
         pages: meta.pages || 1
       };
+    });
     });
   }
 
@@ -472,6 +522,8 @@
     REGIONS: REGIONS,
     buildSearchParams: buildSearchParams,
     buildRescueGroupsSearch: buildRescueGroupsSearch,
+    geocodePlace: geocodePlace,
+    radiusMiles: radiusMiles,
     normalize: normalize,
     normalizeRescueGroups: normalizeRescueGroups,
     searchPets: searchPets,
