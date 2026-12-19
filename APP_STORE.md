@@ -12,7 +12,7 @@ No signing certificates are in this repo. Nothing here was archived or uploaded.
 4. Select the **App** target → **Signing & Capabilities**. Choose your Team. Leave the bundle id as `com.halliecalhoun.purrfectmatch` unless that id is already taken. If you change it, change `appId` in `capacitor.config.js` to the same value. `cap sync` will not rewrite an existing Xcode bundle id.
 5. Confirm **General → Identity**: Display Name `Purr-fect Match`, Version `1.0`, Build `1`.
 6. Run on a simulator or your iPhone. Delete the app before judging the launch screen if you already installed an older build. iOS caches launch screens.
-7. Check: search 90210, open a pet, tap the heart, open Favorites, tap Share, turn on Airplane Mode and confirm the offline banner, tap Use my location and allow While Using the App.
+7. Check: search San Diego, CA, change the radius, open a pet, tap the heart, open Favorites, tap Share, turn on Airplane Mode and confirm the offline banner, tap Use my location and allow While Using the App.
 8. **Product → Archive** with the **Any iOS Device (arm64)** destination, not a simulator.
 9. In the Organizer, **Distribute App → App Store Connect → Upload**.
 
@@ -36,7 +36,7 @@ Create an iOS app with the bundle id above.
 
 **Description**
 
-Find a pet to foster or adopt. Search adoptable dogs, cats, and other animals within 50 miles of a US ZIP code, save the ones you want to revisit, and contact the rescue that has them.
+Find a pet to foster or adopt. Search adoptable dogs, cats, and other animals within a chosen radius of a US city or ZIP code, save the ones you want to revisit, and contact the rescue that has them.
 
 Listings, photos, and contact details come from RescueGroups. Favorites stay on your device. Location is optional and is used only to fill in a ZIP code.
 
@@ -77,4 +77,4 @@ Upload at least one set. Take them on the simulator after a real search, includi
 
 ### Review notes
 
-Purr-fect Match is a pet adoption search. It is not a thin browser shell: search, filters, saved favorites, share sheet, optional location-to-ZIP, and offline state are part of the app. No login is required. Sample search: ZIP 90210. Guideline 1.2 does not apply because people cannot post content.
+Purr-fect Match is a pet adoption search. It is not a thin browser shell: search by city or ZIP and radius, saved favorites, share sheet, optional location, and offline state are part of the app. No login is required. Sample search: San Diego, CA, 25 miles. Guideline 1.2 does not apply because people cannot post content.

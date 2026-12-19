@@ -45,7 +45,7 @@
           <div class="field">
             <label for="region">Area</label>
             <select id="region" name="region">
-              <option value="zip" selected>A US ZIP code</option>
+              <option value="zip" selected>Near a US city or ZIP</option>
               <option value="es">Zaragoza, Spain</option>
               <option value="kc">King County, Washington</option>
               <option value="mc">Montgomery County, Maryland</option>
@@ -53,8 +53,17 @@
             </select>
           </div>
           <div class="field" id="zip-field">
-            <label for="zip">ZIP code</label>
-            <input id="zip" name="zip" inputmode="numeric" autocomplete="postal-code" maxlength="5" pattern="\d{5}" placeholder="90210" value="90210" required>
+            <label for="place">City or ZIP</label>
+            <input id="place" name="place" type="text" autocomplete="address-level2" maxlength="80" placeholder="San Diego, CA or 92109" value="San Diego, CA" required>
+          </div>
+          <div class="field">
+            <label for="miles">Radius</label>
+            <select id="miles" name="miles">
+              <option value="10">10 miles</option>
+              <option value="25" selected>25 miles</option>
+              <option value="50">50 miles</option>
+              <option value="100">100 miles</option>
+            </select>
           </div>
           <div class="field">
             <label for="species">Type</label>
@@ -105,7 +114,7 @@
           <button class="button" id="search-button" type="submit">Search</button>
           <button class="text-button" id="locate-button" type="button">Use my location</button>
         </div>
-        <p class="fine-print" id="coverage">A US ZIP searches adoptable pets within 50 miles through RescueGroups, including photos and the rescue's contact info. Zaragoza, Taiwan, King County, and Montgomery County still use open shelter data.</p>
+        <p class="fine-print" id="coverage">US searches use RescueGroups and list pets closest to a city or ZIP, within the radius you pick. Zaragoza, Taiwan, King County, and Montgomery County still use open shelter data.</p>
       </form>
 
       <div class="wrap">

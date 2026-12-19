@@ -99,8 +99,9 @@
   }
 
   function metaLine(pet) {
-    var miles = typeof pet.distanceMiles === "number" ? pet.distanceMiles + "\u00a0mi" : "";
-    return [pet.species, pet.sex, pet.ageText || pet.ageGroup, pet.size, miles].filter(Boolean).join(" · ");
+    var city = pet.rescue && pet.rescue.city;
+    var miles = typeof pet.distanceMiles === "number" ? (pet.distanceMiles < 1 ? "<1\u00a0mi" : pet.distanceMiles + "\u00a0mi") : "";
+    return [city, pet.species, pet.sex, pet.ageText || pet.ageGroup, pet.size, miles].filter(Boolean).join(" · ");
   }
 
   function columnIsPadding(pixels, w, h, x) {
@@ -283,7 +284,9 @@
     var data = new FormData(form);
     return {
       region: data.get("region"),
-      zip: data.get("zip"),
+      place: data.get("place"),
+      miles: data.get("miles"),
+      zip: data.get("place"),
       species: data.get("species"),
       breed: data.get("breed"),
       sex: data.get("sex"),
@@ -295,7 +298,7 @@
   function syncZipField() {
     var isZip = document.querySelector("#region").value === "zip";
     document.querySelector("#zip-field").hidden = !isZip;
-    document.querySelector("#zip").required = isZip;
+    document.querySelector("#place").required = isZip;
   }
 
   function coverageEmpty() {
@@ -337,7 +340,7 @@
       } else if (region === "zip") {
         results.append(el("div", { class: "empty" }, [
           el("h2", {}, "No pets match"),
-          el("p", {}, "No adoptable pets matched within 50 miles. Try another ZIP, or clear a filter.")
+          el("p", {}, "No adoptable pets matched within " + (document.querySelector("#miles").value || "25") + " miles. Try a larger radius, or clear a filter.")
         ]));
       } else {
         results.append(el("div", { class: "empty" }, [
@@ -400,13 +403,13 @@
     pending.then(function (payload) {
       renderResults(payload, append);
     }).catch(function (err) {
-      var message = err.code === "ZIP" || err.code === "SPECIES" || err.code === "OFFLINE" ? err.message : (err.status === 429 ? "The listing service is busy. Wait a moment and search again." : err.message);
-      var title = err.code === "ZIP" ? "Check the ZIP code" : (err.code === "SPECIES" ? "Try another type" : (err.code === "OFFLINE" ? "You're offline" : "Search didn't finish"));
+      var message = err.code === "PLACE" || err.code === "ZIP" || err.code === "SPECIES" || err.code === "OFFLINE" ? err.message : (err.status === 429 ? "The listing service is busy. Wait a moment and search again." : err.message);
+      var title = err.code === "PLACE" || err.code === "ZIP" ? "Check the city or ZIP" : (err.code === "SPECIES" ? "Try another type" : (err.code === "OFFLINE" ? "You're offline" : "Search didn't finish"));
       var box = el("div", { class: "empty", role: "alert" }, [
         el("h2", {}, title),
         el("p", {}, message)
       ]);
-      if (document.querySelector("#region").value === "zip" && err.code !== "ZIP") {
+      if (document.querySelector("#region").value === "zip" && err.code !== "ZIP" && err.code !== "PLACE") {
         var fallback = el("button", { type: "button", class: "text-button" }, "Show open-data pets instead");
         fallback.addEventListener("click", function () {
           document.querySelector("#region").value = "es";
@@ -580,12 +583,12 @@
           navigator.geolocation.getCurrentPosition(function (position) {
             resolve({ coords: position.coords });
           }, function () {
-            reject(new Error("Location permission was denied. Enter a ZIP code instead."));
+            reject(new Error("Location permission was denied. Enter a city or ZIP code instead."));
           }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 });
         });
       };
     button.disabled = true;
-    announce("Finding a ZIP code near you.");
+    announce("Finding pets near you.");
     getter().then(function (position) {
       var coords = position.coords || position;
       var url = "https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=" +
@@ -597,10 +600,10 @@
     }).then(function (place) {
       var zip = String(place.postcode || "").slice(0, 5);
       if (!/^\d{5}$/.test(zip)) {
-        throw new Error("That location is outside US ZIP coverage. Enter a ZIP code instead.");
+        throw new Error("That location is outside US ZIP coverage. Enter a city or ZIP code instead.");
       }
       document.querySelector("#region").value = "zip";
-      document.querySelector("#zip").value = zip;
+      document.querySelector("#place").value = zip;
       syncZipField();
       if (window.location.hash && window.location.hash !== "#/" && window.location.hash !== "#/search") {
         window.location.hash = "#/";
@@ -610,7 +613,7 @@
       announce(err.message || "Couldn't use your location.");
       results.replaceChildren(el("div", { class: "empty", role: "alert" }, [
         el("h2", {}, "Location didn't work"),
-        el("p", {}, err.message || "Enter a ZIP code instead.")
+        el("p", {}, err.message || "Enter a city or ZIP code instead.")
       ]));
     }).then(function () {
       button.disabled = false;

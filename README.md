@@ -51,7 +51,7 @@ Pages publishes the site from `master`.
 
 ## Where the pets come from
 
-A US ZIP searches adoptable pets within 50 miles on RescueGroups, with photos and the rescue's website and email. The public read-only key lives in `assets/js/api.js`. Zaragoza, Taiwan, King County, and Montgomery County still come from open shelter data. Adoption goes through the rescue.
+A US city or ZIP searches adoptable pets on RescueGroups, closest first, within 10, 25, 50, or 100 miles. The public read-only key lives in `assets/js/api.js`. Zaragoza, Taiwan, King County, and Montgomery County still come from open shelter data. Adoption goes through the rescue.
 
 ## Authors
 
