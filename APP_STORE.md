@@ -66,7 +66,7 @@ The app does not create an account.
 
 ### Screenshots
 
-Upload at least one set. Take them on the simulator after a real search, including the pet list and a profile with a map.
+Upload at least one set. Ready-to-upload captures of a real San Diego search are in `app-store/` (search, quick look, profile, favorites, about). Take fresh ones in the simulator if you want the status bar and home indicator included.
 
 | Device | Size (pixels) |
 | --- | --- |
@@ -74,6 +74,22 @@ Upload at least one set. Take them on the simulator after a real search, includi
 | iPhone 6.5" (11 Pro Max, XS Max) | 1284 × 2778 |
 | iPhone 6.1" (15 Pro, 16) if required | 1179 × 2556 |
 | iPad Pro 12.9" if the iPad target stays on | 2048 × 2732 |
+
+The iPad target is still on (`TARGETED_DEVICE_FAMILY` 1,2), so the 12.9" pair is included.
+
+| File | Size |
+| --- | --- |
+| `app-store/iphone-6.7-search.png` | 1290 × 2796 |
+| `app-store/iphone-6.7-quick-look.png` | 1290 × 2796 |
+| `app-store/iphone-6.7-profile.png` | 1290 × 2796 |
+| `app-store/iphone-6.7-favorites.png` | 1290 × 2796 |
+| `app-store/iphone-6.7-about.png` | 1290 × 2796 |
+| `app-store/iphone-6.5-search.png` | 1284 × 2778 |
+| `app-store/iphone-6.5-profile.png` | 1284 × 2778 |
+| `app-store/iphone-6.1-search.png` | 1179 × 2556 |
+| `app-store/iphone-6.1-profile.png` | 1179 × 2556 |
+| `app-store/ipad-12.9-search.png` | 2048 × 2732 |
+| `app-store/ipad-12.9-profile.png` | 2048 × 2732 |
 
 ### Review notes
 

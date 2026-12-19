@@ -217,10 +217,68 @@
     text = text.replace(/<[^>]+>/g, "");
     text = decodeEntities(repairUtf8(text));
     text = text.replace(/\u00a0/g, " ");
+    text = text.replace(/([^\n])\s*(?=(?:DOB|Weight|Disposition|History|Best Home|Amazing Qualities|Temperament|Rescue)\s*:)/g, "$1\n");
+    text = text.replace(/([^\n])(?=Link to )/g, "$1\n");
+    text = text.replace(/([^\n])\s*(?=(?:https?:\/\/|www\.))/gi, "$1\n");
     text = text.replace(/[ \t]+\n/g, "\n");
     text = text.replace(/[ \t]{2,}/g, " ");
     text = text.replace(/\n{3,}/g, "\n\n");
     return text.trim();
+  }
+
+  function linkLabel(href) {
+    if (/adopt|application/i.test(href)) return "Adoption application";
+    try {
+      return new URL(href).hostname.replace(/^www\./, "");
+    } catch (err) {
+      return "Link";
+    }
+  }
+
+  function descriptionParts(value) {
+    var text = htmlToText(value);
+    var parts = [];
+    var pattern = /(https?:\/\/[^\s]+|www\.[^\s]+|(?<!@)(?<![\w./-])[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?\.(?:org|com|net|edu|us|info|io)(?:\/[^\s]+)?)/gi;
+    var last = 0;
+    var match;
+    while ((match = pattern.exec(text))) {
+      if (match.index > last) parts.push({ type: "text", text: text.slice(last, match.index) });
+      var raw = match[1].replace(/[),.;]+$/, "");
+      var href = /^https?:/i.test(raw) ? raw : "https://" + raw;
+      parts.push({ type: "link", href: href, label: linkLabel(href) });
+      last = match.index + raw.length;
+      if (match[1].length > raw.length) {
+        parts.push({ type: "text", text: match[1].slice(raw.length) });
+      }
+    }
+    if (last < text.length) parts.push({ type: "text", text: text.slice(last) });
+    return parts;
+  }
+
+  function summaryFromSource(value) {
+    return descriptionParts(value).map(function (part) {
+      return part.type === "link" ? part.label : part.text;
+    }).join("").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  }
+
+  function formatAge(birthDate, exact, now) {
+    if (!birthDate) return "";
+    var birth = new Date(birthDate);
+    var current = now ? new Date(now) : new Date();
+    if (Number.isNaN(birth.getTime()) || Number.isNaN(current.getTime())) return "";
+    var months = (current.getFullYear() - birth.getFullYear()) * 12 + (current.getMonth() - birth.getMonth());
+    if (current.getDate() < birth.getDate()) months -= 1;
+    if (months < 0) months = 0;
+    var years = Math.floor(months / 12);
+    var rem = months % 12;
+    function yrs(count) { return count + (count === 1 ? " yr" : " yrs"); }
+    if (exact === false) {
+      if (years < 1) return "about " + rem + " mo";
+      return "about " + yrs(years);
+    }
+    if (years < 1) return rem + " mo";
+    if (rem === 0) return yrs(years);
+    return yrs(years) + " " + rem + " mo";
   }
 
   function plainText(value) {
@@ -335,11 +393,12 @@
       breeds: attrs.breedPrimary ? [attrs.breedPrimary] : [],
       sex: attrs.sex || "",
       ageGroup: attrs.ageGroup || "",
-      ageText: "",
+      ageText: formatAge(attrs.birthDate, attrs.isBirthDateExact) || attrs.ageGroup || "",
       size: attrs.sizeGroup || "",
       color: attrs.colorDetails || "",
       coat: attrs.coatLength || "",
-      summary: htmlToText(attrs.descriptionHtml || attrs.descriptionText),
+      summary: summaryFromSource(attrs.descriptionHtml || attrs.descriptionText),
+      descriptionSource: attrs.descriptionHtml || attrs.descriptionText || "",
       goodWith: {
         kids: typeof attrs.isKidsOk === "boolean" ? attrs.isKidsOk : null,
         dogs: typeof attrs.isDogsOk === "boolean" ? attrs.isDogsOk : null,
@@ -349,10 +408,13 @@
       photo: photo,
       photos: photos,
       listingUrl: httpUrl(org.url),
+      adoptionUrl: httpUrl(attrs.url),
       petnectoUrl: "",
       listed: attrs.createdDate || "",
       updated: attrs.updatedDate || "",
       distanceMiles: typeof attrs.distance === "number" ? Math.round(attrs.distance) : null,
+      urgentMention: mentionedByShelter(summaryFromSource(attrs.descriptionHtml || attrs.descriptionText)),
+      stale: isStaleListing(attrs.updatedDate || attrs.createdDate),
       rescue: {
         name: org.name || "",
         phone: org.phone || org.phoneNumber || "",
@@ -367,6 +429,17 @@
         lon: numberOrNull(place.lon)
       }
     };
+  }
+
+  function mentionedByShelter(text) {
+    return /\b(urgent|euthan\w*|kill list|last chance)\b/i.test(text || "");
+  }
+
+  function isStaleListing(iso, now) {
+    var then = new Date(iso || "");
+    var current = now ? new Date(now) : new Date();
+    if (Number.isNaN(then.getTime())) return false;
+    return (current.getTime() - then.getTime()) > 548 * 86400000;
   }
 
   function postedAgo(iso, now) {
@@ -432,9 +505,15 @@
     }).then(function (data) {
       var meta = data.meta || {};
       return {
-        pets: (data.data || []).map(function (animal) {
-          return normalizeRescueGroups(animal, data.included);
-        }),
+        pets: (function () {
+          var pets = (data.data || []).map(function (animal) {
+            return normalizeRescueGroups(animal, data.included);
+          });
+          if (query.sort !== "-animals.createdDate") {
+            pets = pets.filter(function (pet) { return !pet.stale; }).concat(pets.filter(function (pet) { return pet.stale; }));
+          }
+          return pets;
+        })(),
         total: meta.count || 0,
         page: meta.pageReturned || query.page,
         pages: meta.pages || 1
@@ -566,7 +645,10 @@
       embed: "https://www.openstreetmap.org/export/embed.html?bbox=" +
         encodeURIComponent(bbox) + "&layer=mapnik&marker=" + encodeURIComponent(lat + "," + lon),
       link: "https://www.openstreetmap.org/?mlat=" + encodeURIComponent(lat) +
-        "&mlon=" + encodeURIComponent(lon) + "#map=14/" + lat + "/" + lon
+        "&mlon=" + encodeURIComponent(lon) + "#map=14/" + lat + "/" + lon,
+      directions: "https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=" +
+        encodeURIComponent(";" + lat + "," + lon),
+      approximate: !rescue.street
     };
   }
 
@@ -577,8 +659,12 @@
     buildRescueGroupsSearch: buildRescueGroupsSearch,
     displayName: displayName,
     htmlToText: htmlToText,
+    descriptionParts: descriptionParts,
+    mentionedByShelter: mentionedByShelter,
+    isStaleListing: isStaleListing,
     geocodePlace: geocodePlace,
     postedAgo: postedAgo,
+    formatAge: formatAge,
     radiusMiles: radiusMiles,
     normalize: normalize,
     normalizeRescueGroups: normalizeRescueGroups,
