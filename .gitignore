@@ -2,3 +2,19 @@ node_modules
 .DS_Store
 .env
 .npm
+
+# Capacitor copies the site into www/ and the Xcode project on sync.
+www/
+ios/App/App/public/
+ios/App/App/capacitor.config.json
+ios/App/Pods/
+ios/App/build/
+ios/DerivedData/
+ios/App/CapApp-SPM/symlinks/
+
+**/xcuserdata/
+**/*.xcuserstate
+*.mobileprovision
+*.p12
+*.cer
+*.certSigningRequest

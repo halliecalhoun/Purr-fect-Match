@@ -27,7 +27,7 @@ jobs:
       - name: Prepare site
         run: |
           mkdir -p _site
-          cp index.html .nojekyll _site/
+          cp index.html privacy.html .nojekyll _site/
           cp -r assets _site/assets
 
       - name: Configure Pages

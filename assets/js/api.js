@@ -8,6 +8,16 @@
   }
 })(typeof window !== "undefined" ? window : globalThis, function () {
   var API = "https://petnecto.com/api/v1";
+  var RESCUEGROUPS_API = "https://api.rescuegroups.org/v5/public";
+  // RescueGroups public read-only key. It is meant to be sent from the browser.
+  var RESCUEGROUPS_KEY = "mpdZzrpt";
+  var RESCUEGROUPS_SPECIES = {
+    Dog: "Dog",
+    Cat: "Cat",
+    Rabbit: "Rabbit",
+    Bird: "Bird",
+    Horse: "Horse"
+  };
 
   var REGIONS = [
     { id: "es", label: "Zaragoza, Spain" },
@@ -107,20 +117,249 @@
     };
   }
 
+  function readBody(response) {
+    return response.json().catch(function () { return null; }).then(function (data) {
+      if (!response.ok) {
+        var detail = data && data.errors && data.errors[0] && (data.errors[0].detail || data.errors[0].title);
+        var error = new Error(detail || (data && data.error) || "The pet listing service did not respond.");
+        error.status = response.status;
+        throw error;
+      }
+      return data;
+    });
+  }
+
+  function request(url, options) {
+    var opts = options || {};
+    if (!opts.signal && typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+      opts.signal = AbortSignal.timeout(20000);
+    }
+    return fetch(url, opts).then(readBody).catch(function (err) {
+      if (err && err.status) throw err;
+      var message = err && err.name === "TimeoutError"
+        ? "The listing service took too long. Check your connection and try again."
+        : "Can't reach the listing service. Check your connection and try again.";
+      var wrapped = new Error(message);
+      wrapped.status = 0;
+      throw wrapped;
+    });
+  }
+
   function fetchJson(url) {
-    return fetch(url, { headers: { Accept: "application/json" } }).then(function (response) {
-      return response.json().catch(function () { return null; }).then(function (data) {
-        if (!response.ok) {
-          var error = new Error((data && data.error) || "The pet listing service did not respond.");
-          error.status = response.status;
-          throw error;
-        }
-        return data;
+    return request(url, { headers: { Accept: "application/json" } });
+  }
+
+  function httpUrl(value) {
+    try {
+      var url = new URL(value);
+      if (url.protocol === "http:" || url.protocol === "https:") return url.href;
+    } catch (err) {
+      return "";
+    }
+    return "";
+  }
+
+  function numberOrNull(value) {
+    var number = typeof value === "number" ? value : parseFloat(value);
+    return Number.isFinite(number) ? number : null;
+  }
+
+  function repairUtf8(value) {
+    if (!/[\u00c2-\u00f4][\u0080-\u00bf]/.test(value)) return value;
+    var bytes = [];
+    for (var i = 0; i < value.length; i++) {
+      var code = value.charCodeAt(i);
+      if (code > 255) return value;
+      bytes.push(code);
+    }
+    try {
+      return new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(bytes));
+    } catch (err) {
+      return value;
+    }
+  }
+
+  function decodeEntities(value) {
+    var named = {
+      nbsp: " ", amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'",
+      rsquo: "'", lsquo: "'", rdquo: "\"", ldquo: "\"", hellip: "...",
+      mdash: "-", ndash: "-"
+    };
+    var text = value;
+    for (var pass = 0; pass < 2; pass++) {
+      text = text.replace(/&#x([0-9a-f]+);/gi, function (_, hex) {
+        var code = parseInt(hex, 16);
+        return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : _;
+      }).replace(/&#(\d+);/g, function (_, num) {
+        var code = parseInt(num, 10);
+        return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : _;
+      }).replace(/&([a-z]+);/gi, function (match, name) {
+        var key = name.toLowerCase();
+        return Object.prototype.hasOwnProperty.call(named, key) ? named[key] : match;
       });
+    }
+    return text;
+  }
+
+  function plainText(value) {
+    return decodeEntities(repairUtf8(String(value || ""))).replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
+  }
+
+  function zipCode(input) {
+    var zip = String((input && input.zip) || "").trim();
+    if (!/^\d{5}$/.test(zip)) {
+      var error = new Error("Enter a 5-digit US ZIP code.");
+      error.code = "ZIP";
+      throw error;
+    }
+    return zip;
+  }
+
+  function buildRescueGroupsSearch(input) {
+    var species = input.species || "";
+    if (species && !RESCUEGROUPS_SPECIES[species]) {
+      var error = new Error("That type is not a RescueGroups species. Try Dog, Cat, Rabbit, Bird, or Horse.");
+      error.code = "SPECIES";
+      throw error;
+    }
+
+    var filters = [];
+    if (species) {
+      filters.push({ fieldName: "species.singular", operation: "equals", criteria: RESCUEGROUPS_SPECIES[species] });
+    }
+    if (input.sex) filters.push({ fieldName: "animals.sex", operation: "equals", criteria: input.sex });
+    if (input.age) filters.push({ fieldName: "animals.ageGroup", operation: "equals", criteria: input.age });
+    if (input.size) filters.push({ fieldName: "animals.sizeGroup", operation: "equals", criteria: input.size });
+    var breed = String(input.breed || "").trim();
+    if (breed) {
+      filters.push({ fieldName: "animals.breedPrimary", operation: "contains", criteria: breed.slice(0, 80) });
+    }
+
+    var data = { filterRadius: { miles: 50, postalcode: zipCode(input) } };
+    if (filters.length) data.filters = filters;
+    return {
+      page: input.page || 1,
+      limit: input.limit || 24,
+      body: { data: data }
+    };
+  }
+
+  function indexIncluded(included) {
+    var index = {};
+    (included || []).forEach(function (item) {
+      if (!index[item.type]) index[item.type] = {};
+      index[item.type][String(item.id)] = item;
+    });
+    return index;
+  }
+
+  function related(animal, index, type) {
+    var rel = animal.relationships && animal.relationships[type];
+    var data = rel && rel.data;
+    if (!data) return [];
+    var list = Array.isArray(data) ? data : [data];
+    return list.map(function (ref) {
+      return index[type] && index[type][String(ref.id)];
+    }).filter(Boolean);
+  }
+
+  function normalizeRescueGroups(animal, included) {
+    var attrs = animal.attributes || {};
+    var index = indexIncluded(included);
+    var pictures = related(animal, index, "pictures").sort(function (a, b) {
+      return ((a.attributes && a.attributes.order) || 0) - ((b.attributes && b.attributes.order) || 0);
+    });
+    var picture = pictures[0] && pictures[0].attributes;
+    var photo = "";
+    if (picture) {
+      photo = (picture.large && picture.large.url) || (picture.original && picture.original.url) || (picture.small && picture.small.url) || "";
+    }
+    if (!photo) photo = attrs.pictureThumbnailUrl || "";
+
+    var org = (related(animal, index, "orgs")[0] || {}).attributes || {};
+    var location = (related(animal, index, "locations")[0] || {}).attributes || {};
+    var species = (related(animal, index, "species")[0] || {}).attributes || {};
+    var place = location.city || location.state ? location : org;
+
+    return {
+      id: String(animal.id),
+      name: attrs.name || "Unnamed pet",
+      species: species.singular || "",
+      breeds: attrs.breedPrimary ? [attrs.breedPrimary] : [],
+      sex: attrs.sex || "",
+      ageGroup: attrs.ageGroup || "",
+      ageText: "",
+      size: attrs.sizeGroup || "",
+      color: "",
+      coat: attrs.coatLength || "",
+      summary: plainText(attrs.descriptionText),
+      fee: "",
+      photo: photo,
+      listingUrl: httpUrl(org.url),
+      petnectoUrl: "",
+      listed: attrs.createdDate || "",
+      distanceMiles: typeof attrs.distance === "number" ? Math.round(attrs.distance) : null,
+      rescue: {
+        name: org.name || "",
+        phone: org.phone || org.phoneNumber || "",
+        email: org.email || "",
+        website: httpUrl(org.url),
+        street: place.street || "",
+        city: place.city || "",
+        region: place.state || "",
+        postalCode: place.postalcode || "",
+        country: place.country || "",
+        lat: numberOrNull(place.lat),
+        lon: numberOrNull(place.lon)
+      }
+    };
+  }
+
+  function searchRescueGroups(input) {
+    var query = buildRescueGroupsSearch(input);
+    var url = RESCUEGROUPS_API + "/animals/search/available?limit=" + query.limit +
+      "&page=" + query.page + "&sort=animals.distance&include=pictures,orgs,locations,species";
+    return request(url, {
+      method: "POST",
+      headers: {
+        Authorization: RESCUEGROUPS_KEY,
+        Accept: "application/vnd.api+json",
+        "Content-Type": "application/vnd.api+json"
+      },
+      body: JSON.stringify(query.body)
+    }).then(function (data) {
+      var meta = data.meta || {};
+      return {
+        pets: (data.data || []).map(function (animal) {
+          return normalizeRescueGroups(animal, data.included);
+        }),
+        total: meta.count || 0,
+        page: meta.pageReturned || query.page,
+        pages: meta.pages || 1
+      };
+    });
+  }
+
+  function getRescueGroupsPet(id) {
+    return request(RESCUEGROUPS_API + "/animals/" + encodeURIComponent(id) + "?include=pictures,orgs,locations,species", {
+      headers: {
+        Authorization: RESCUEGROUPS_KEY,
+        Accept: "application/vnd.api+json"
+      }
+    }).then(function (data) {
+      var animal = data.data;
+      if (Array.isArray(animal)) animal = animal[0];
+      if (!animal) {
+        var missing = new Error("That pet is no longer listed.");
+        missing.status = 404;
+        throw missing;
+      }
+      return normalizeRescueGroups(animal, data.included);
     });
   }
 
   function searchPets(input) {
+    if ((input.region || "es") === "zip") return searchRescueGroups(input);
     var params = buildSearchParams(input);
     return fetchJson(API + "/pets?" + params.toString()).then(function (data) {
       var urls = data.pet_urls || {};
@@ -136,6 +375,7 @@
   }
 
   function getPet(id) {
+    if (/^\d{1,12}$/.test(String(id || ""))) return getRescueGroupsPet(id);
     if (!/^[A-Za-z0-9-]{1,40}$/.test(id)) {
       var error = new Error("That pet link is not valid.");
       error.status = 400;
@@ -231,7 +471,9 @@
     API: API,
     REGIONS: REGIONS,
     buildSearchParams: buildSearchParams,
+    buildRescueGroupsSearch: buildRescueGroupsSearch,
     normalize: normalize,
+    normalizeRescueGroups: normalizeRescueGroups,
     searchPets: searchPets,
     getPet: getPet,
     suggestBreeds: suggestBreeds,

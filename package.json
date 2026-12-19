@@ -5,7 +5,25 @@
   "description": "Find a pet to foster or adopt from live shelter listings.",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/api.test.js"
+    "test": "node test/api.test.js",
+    "build:web": "node scripts/copy-web.mjs",
+    "ios:configure": "node scripts/configure-ios.mjs",
+    "cap:sync": "npm run build:web && cap sync ios && npm run ios:configure",
+    "cap:open": "cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/browser": "^8.0.5",
+    "@capacitor/core": "^8.6.2",
+    "@capacitor/geolocation": "^8.2.4",
+    "@capacitor/ios": "^8.6.2",
+    "@capacitor/network": "^8.0.1",
+    "@capacitor/share": "^8.0.1",
+    "@capacitor/splash-screen": "^8.0.2",
+    "@capacitor/status-bar": "^8.0.4"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^8.6.2"
   },
   "engines": {
     "node": ">=18"

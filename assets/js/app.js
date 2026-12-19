@@ -64,6 +64,8 @@
     badge.textContent = count ? String(count) : "";
     badge.hidden = count === 0;
     document.querySelector("#fav-link").setAttribute("aria-label", "Favorites, " + count + " saved");
+    var tab = document.querySelector("#fav-tab");
+    if (tab) tab.setAttribute("aria-label", "Favorites, " + count + " saved");
   }
 
   function refreshHearts() {
@@ -97,7 +99,8 @@
   }
 
   function metaLine(pet) {
-    return [pet.species, pet.sex, pet.ageText || pet.ageGroup, pet.size].filter(Boolean).join(" · ");
+    var miles = typeof pet.distanceMiles === "number" ? pet.distanceMiles + "\u00a0mi" : "";
+    return [pet.species, pet.sex, pet.ageText || pet.ageGroup, pet.size, miles].filter(Boolean).join(" · ");
   }
 
   function columnIsPadding(pixels, w, h, x) {
@@ -249,6 +252,33 @@
     if (!dialog.open) dialog.showModal();
   }
 
+  function shareButton(pet) {
+    var button = el("button", { type: "button", class: "text-button" }, "Share");
+    button.addEventListener("click", function () {
+      var native = window.PurrfectNative;
+      var share = native && native.share ? native.share(pet) : Promise.reject(new Error("unavailable"));
+      share.catch(function (err) {
+        if (err && err.name === "AbortError") return;
+        var page = "https://halliecalhoun.github.io/Purr-fect-Match/#/pet/" + encodeURIComponent(pet.id);
+        var text = pet.name + (pet.species ? ", " + pet.species : "") + (pet.rescue && pet.rescue.name ? " at " + pet.rescue.name : "");
+        if (navigator.share) {
+          navigator.share({ title: pet.name, text: text, url: pet.listingUrl || page }).catch(function () {});
+          return;
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text + " " + (pet.listingUrl || page)).then(function () {
+            announce("Link copied.");
+          }).catch(function () {
+            announce("Couldn't share this pet.");
+          });
+          return;
+        }
+        announce("Couldn't share this pet.");
+      });
+    });
+    return button;
+  }
+
   function readForm() {
     var data = new FormData(form);
     return {
@@ -302,10 +332,19 @@
 
     if (!payload.total) {
       var region = document.querySelector("#region").value;
-      results.append(region === "zip" || region === "kc" || region === "mc" ? coverageEmpty() : el("div", { class: "empty" }, [
-        el("h2", {}, "No pets match"),
-        el("p", {}, "Try another breed, age, or area. Zaragoza and Taiwan have the largest sets of photos.")
-      ]));
+      if (region === "kc" || region === "mc") {
+        results.append(coverageEmpty());
+      } else if (region === "zip") {
+        results.append(el("div", { class: "empty" }, [
+          el("h2", {}, "No pets match"),
+          el("p", {}, "No adoptable pets matched within 50 miles. Try another ZIP, or clear a filter.")
+        ]));
+      } else {
+        results.append(el("div", { class: "empty" }, [
+          el("h2", {}, "No pets match"),
+          el("p", {}, "Try another breed, age, or area. Zaragoza and Taiwan have the largest sets of photos.")
+        ]));
+      }
       announce("No pets match this search.");
       return;
     }
@@ -348,6 +387,11 @@
 
     var pending;
     try {
+      if (navigator.onLine === false) {
+        var offline = new Error("You're offline. Reconnect to search. Pets you already saved stay on this device.");
+        offline.code = "OFFLINE";
+        throw offline;
+      }
       pending = api.searchPets(input);
     } catch (err) {
       pending = Promise.reject(err);
@@ -356,12 +400,22 @@
     pending.then(function (payload) {
       renderResults(payload, append);
     }).catch(function (err) {
-      var message = err.code === "ZIP" ? err.message : (err.status === 429 ? "The listing service is busy. Wait a moment and search again." : err.message);
-      var title = err.code === "ZIP" ? "Check the ZIP code" : "Search didn't finish";
-      results.replaceChildren(el("div", { class: "empty", role: "alert" }, [
+      var message = err.code === "ZIP" || err.code === "SPECIES" || err.code === "OFFLINE" ? err.message : (err.status === 429 ? "The listing service is busy. Wait a moment and search again." : err.message);
+      var title = err.code === "ZIP" ? "Check the ZIP code" : (err.code === "SPECIES" ? "Try another type" : (err.code === "OFFLINE" ? "You're offline" : "Search didn't finish"));
+      var box = el("div", { class: "empty", role: "alert" }, [
         el("h2", {}, title),
         el("p", {}, message)
-      ]));
+      ]);
+      if (document.querySelector("#region").value === "zip" && err.code !== "ZIP") {
+        var fallback = el("button", { type: "button", class: "text-button" }, "Show open-data pets instead");
+        fallback.addEventListener("click", function () {
+          document.querySelector("#region").value = "es";
+          syncZipField();
+          runSearch(1, false);
+        });
+        box.append(el("div", { class: "empty-actions" }, fallback));
+      }
+      results.replaceChildren(box);
       announce(message);
     }).then(function () {
       button.disabled = false;
@@ -418,7 +472,7 @@
           facts(pet),
           pet.summary ? el("p", {}, pet.summary) : el("p", {}, "The shelter has not added a description yet."),
           !pet.photo ? el("p", { class: "meta" }, "Photos for this listing stay on the shelter site.") : null,
-          el("div", { class: "profile-actions" }, [favoriteButton(pet)])
+          el("div", { class: "profile-actions" }, [favoriteButton(pet), shareButton(pet)])
         ])
       ]),
       contactBlock(pet)
@@ -511,6 +565,68 @@
     }
     firstRoute = false;
   }
+
+  document.querySelector("#locate-button").addEventListener("click", function () {
+    var button = document.querySelector("#locate-button");
+    var native = window.PurrfectNative;
+    var getter = native && native.getCurrentPosition
+      ? function () { return native.getCurrentPosition({ enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 }); }
+      : function () {
+        return new Promise(function (resolve, reject) {
+          if (!navigator.geolocation) {
+            reject(new Error("This browser can't read your location."));
+            return;
+          }
+          navigator.geolocation.getCurrentPosition(function (position) {
+            resolve({ coords: position.coords });
+          }, function () {
+            reject(new Error("Location permission was denied. Enter a ZIP code instead."));
+          }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 });
+        });
+      };
+    button.disabled = true;
+    announce("Finding a ZIP code near you.");
+    getter().then(function (position) {
+      var coords = position.coords || position;
+      var url = "https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=" +
+        encodeURIComponent(coords.latitude) + "&longitude=" + encodeURIComponent(coords.longitude) + "&localityLanguage=en";
+      return fetch(url, { headers: { Accept: "application/json" } }).then(function (response) {
+        if (!response.ok) throw new Error("Couldn't look up a ZIP code for that location.");
+        return response.json();
+      });
+    }).then(function (place) {
+      var zip = String(place.postcode || "").slice(0, 5);
+      if (!/^\d{5}$/.test(zip)) {
+        throw new Error("That location is outside US ZIP coverage. Enter a ZIP code instead.");
+      }
+      document.querySelector("#region").value = "zip";
+      document.querySelector("#zip").value = zip;
+      syncZipField();
+      if (window.location.hash && window.location.hash !== "#/" && window.location.hash !== "#/search") {
+        window.location.hash = "#/";
+      }
+      runSearch(1, false);
+    }).catch(function (err) {
+      announce(err.message || "Couldn't use your location.");
+      results.replaceChildren(el("div", { class: "empty", role: "alert" }, [
+        el("h2", {}, "Location didn't work"),
+        el("p", {}, err.message || "Enter a ZIP code instead.")
+      ]));
+    }).then(function () {
+      button.disabled = false;
+    });
+  });
+
+  function setOfflineBanner(connected) {
+    document.querySelector("#offline-banner").hidden = connected !== false;
+  }
+
+  window.addEventListener("purrfect-network", function (event) {
+    setOfflineBanner(event.detail && event.detail.connected !== false);
+  });
+  window.addEventListener("online", function () { setOfflineBanner(true); });
+  window.addEventListener("offline", function () { setOfflineBanner(false); });
+  setOfflineBanner(navigator.onLine !== false);
 
   form.addEventListener("submit", function (event) {
     event.preventDefault();
