@@ -37,6 +37,8 @@ Open [http://localhost:8000](http://localhost:8000).
 npm test
 ```
 
+The iOS app is a Capacitor shell. See [APP_STORE.md](APP_STORE.md). Privacy policy: [privacy.html](privacy.html).
+
 ## Deploy
 
 Pages publishes the site from `master`.

@@ -129,8 +129,24 @@
     });
   }
 
+  function request(url, options) {
+    var opts = options || {};
+    if (!opts.signal && typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+      opts.signal = AbortSignal.timeout(20000);
+    }
+    return fetch(url, opts).then(readBody).catch(function (err) {
+      if (err && err.status) throw err;
+      var message = err && err.name === "TimeoutError"
+        ? "The listing service took too long. Check your connection and try again."
+        : "Can't reach the listing service. Check your connection and try again.";
+      var wrapped = new Error(message);
+      wrapped.status = 0;
+      throw wrapped;
+    });
+  }
+
   function fetchJson(url) {
-    return fetch(url, { headers: { Accept: "application/json" } }).then(readBody);
+    return request(url, { headers: { Accept: "application/json" } });
   }
 
   function httpUrl(value) {
@@ -303,7 +319,7 @@
     var query = buildRescueGroupsSearch(input);
     var url = RESCUEGROUPS_API + "/animals/search/available?limit=" + query.limit +
       "&page=" + query.page + "&sort=animals.distance&include=pictures,orgs,locations,species";
-    return fetch(url, {
+    return request(url, {
       method: "POST",
       headers: {
         Authorization: RESCUEGROUPS_KEY,
@@ -311,7 +327,7 @@
         "Content-Type": "application/vnd.api+json"
       },
       body: JSON.stringify(query.body)
-    }).then(readBody).then(function (data) {
+    }).then(function (data) {
       var meta = data.meta || {};
       return {
         pets: (data.data || []).map(function (animal) {
@@ -325,12 +341,12 @@
   }
 
   function getRescueGroupsPet(id) {
-    return fetch(RESCUEGROUPS_API + "/animals/" + encodeURIComponent(id) + "?include=pictures,orgs,locations,species", {
+    return request(RESCUEGROUPS_API + "/animals/" + encodeURIComponent(id) + "?include=pictures,orgs,locations,species", {
       headers: {
         Authorization: RESCUEGROUPS_KEY,
         Accept: "application/vnd.api+json"
       }
-    }).then(readBody).then(function (data) {
+    }).then(function (data) {
       var animal = data.data;
       if (Array.isArray(animal)) animal = animal[0];
       if (!animal) {
